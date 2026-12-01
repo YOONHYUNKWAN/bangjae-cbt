@@ -188,9 +188,11 @@ let S = (function () {
   return blank();
 })();
 function save() { try { localStorage.setItem(LS, JSON.stringify(S)); return true; } catch (e) { return false; } }
-// 실전 모드 시계 멈춤: 나갈 때 남은 시간을 적어 두고, 다시 들어오면 그 시간부터 간다
-function pauseExam() { if (examLive() && S.exam.paused == null) S.exam.paused = Math.max(0, S.exam.start + EXAM_MIN * 60000 - Date.now()); }
-function resumeExam() { if (examLive() && S.exam.paused != null) { S.exam.start = Date.now() - (EXAM_MIN * 60000 - S.exam.paused); S.exam.paused = null; } }
+// 실전 모드는 시간 제한 없이 걸린 시간만 잰다. 나갈 때 걸린 시간을 적어 두고, 다시 들어오면 거기서부터 센다
+// (예전 판에서 풀던 시험은 paused 에 '남은 시간'이 들어 있으므로 '걸린 시간'으로 바꿔 둔다)
+if (S.exam && !S.exam.done && !S.exam.up) { if (S.exam.paused != null) S.exam.paused = Math.max(0, EXAM_MIN * 60000 - S.exam.paused); S.exam.up = true; }
+function pauseExam() { if (examLive() && S.exam.paused == null) S.exam.paused = Math.max(0, Date.now() - S.exam.start); }
+function resumeExam() { if (examLive() && S.exam.paused != null) { S.exam.start = Date.now() - S.exam.paused; S.exam.paused = null; } }
 let toastT = null;
 function toast(msg) {
   const t = document.getElementById("toast"); t.innerHTML = msg; t.hidden = false;
@@ -229,14 +231,13 @@ function addWrong(id) { const w = S.wrong[id]; S.wrong[id] = { n: (w ? w.n : 0) 
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 function fmt(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 function fdate(t) { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
-function remain() { return !S.exam ? 0 : S.exam.paused != null ? S.exam.paused : S.exam.start + EXAM_MIN * 60000 - Date.now(); }
+function elapsed() { return !S.exam ? 0 : S.exam.paused != null ? S.exam.paused : Date.now() - S.exam.start; }
 function examLive() { return !!(S.exam && !S.exam.done); }
 function chosen(id) { return V.mode === "study" ? S.study.ans[id] : V.mode === "exam" ? S.exam.ans[id] : S.review.local[id]; }
 
 function render(keepScroll) {
   const y = window.scrollY;
   clearInterval(timer); timer = null;
-  if (examLive() && remain() <= 0) { finishExam(); V = { view: "result" }; }
   if (V.view === "quiz") { app.innerHTML = quiz(); if (V.mode === "exam") { tick(); timer = setInterval(tick, 1000); } }
   else if (V.view === "result") app.innerHTML = result();
   else app.innerHTML = home();
@@ -274,10 +275,10 @@ ${ddTxt ? `<div class="dday">${ddTxt}<small>제66회 2026.12.5(토) 13:00</small
 
   const ex = S.exam, live = examLive();
   const last = S.hist[S.hist.length - 1];
-  h += `<div class="card"><div class="ck">실전 모드</div><div class="cn">문제만 · ${EXAM_MIN}분</div>
-<p class="cd">실제 시험처럼 문제만 풀고 마지막에 제출해 채점합니다. 60점 이상이 합격선입니다.</p>`;
+  h += `<div class="card"><div class="ck">실전 모드</div><div class="cn">문제만 · 시간 제한 없음</div>
+<p class="cd">실제 시험처럼 문제만 풀고 마지막에 제출해 채점합니다. 시간 제한은 없고 걸린 시간만 잽니다. 60점 이상이 합격선입니다.</p>`;
   if (live) { const a = ex.list.filter(id => ex.ans[id]).length;
-    h += `<div class="bar"><i style="width:${Math.round(a / ex.list.length * 100)}%"></i></div><div class="cs">${ex.paused != null ? "멈춤" : "응시 중"} · ${a}/${ex.list.length} 표기 · 남은 시간 ${fmt(remain())}</div>`; }
+    h += `<div class="bar"><i style="width:${Math.round(a / ex.list.length * 100)}%"></i></div><div class="cs">${ex.paused != null ? "멈춤" : "응시 중"} · ${a}/${ex.list.length} 표기 · 걸린 시간 ${fmt(elapsed())}</div>`; }
   h += `<div class="btns">${live ? `<button class="pri" data-act="examGo">이어 하기</button><button data-act="examNew">새 시험</button>`
     : `<button class="pri" data-act="examNew">새 시험 시작</button>${ex && ex.done ? `<button data-act="examResult">지난 결과</button>` : ""}`}</div>`;
   if (S.hist.length) h += `<div class="hist">최근 점수 ${S.hist.slice(-6).reverse().map(x => `<b>${x.score}</b>점(${fdate(x.d).split(" ")[0]})`).join(" · ")}</div>`;
@@ -360,9 +361,7 @@ function navPanel() {
 }
 function tick() {
   const el = document.getElementById("tm"); if (!el) return;
-  const r = remain();
-  if (r <= 0) { finishExam(); V = { view: "result" }; render(); return; }
-  el.textContent = "남은 시간 " + fmt(r); el.classList.toggle("warn", r < 10 * 60000);
+  el.textContent = "걸린 시간 " + fmt(elapsed());
 }
 function choose(k) {
   const id = V.list[V.pos], q = Q[id];
@@ -383,10 +382,10 @@ function finishExam() {
     (per[q.ch] = per[q.ch] || [0, 0])[1]++;
     if (a) seen(id);
     if (c) { ok++; per[q.ch][0]++; } else addWrong(id); });
-  const end = Math.min(Date.now(), ex.start + EXAM_MIN * 60000);
+  const end = Date.now(), took = elapsed();
   const score = Math.round(ok / ex.list.length * 100);
   ex.done = true; ex.end = end; ex.score = score;
-  S.hist.push({ d: end, score, ok, n: ex.list.length, min: Math.round((end - ex.start) / 60000), per });
+  S.hist.push({ d: end, score, ok, n: ex.list.length, min: Math.round(took / 60000), per });
   if (S.hist.length > 50) S.hist = S.hist.slice(-50);
   save();
 }
@@ -428,12 +427,12 @@ function leave(withMsg) {
   V = { view: "home" }; render();
   if (!withMsg) return;
   if (!ok) toast("이 브라우저에서는 저장이 막혀 있습니다(사생활 보호 창 등). 일반 창에서 열어 주세요.");
-  else if (m === "exam") toast(`저장했습니다. 시험 시간은 멈춰 있고, '이어 하기'를 누르면 남은 ${fmt(remain())}부터 다시 갑니다.`);
+  else if (m === "exam") toast(`저장했습니다. 시계는 멈춰 있고, '이어 하기'를 누르면 걸린 시간 ${fmt(elapsed())}에서 이어 셉니다.`);
   else if (m === "study") toast("저장했습니다. 학습 모드의 '이어 풀기'로 이어서 풀 수 있습니다.");
   else toast("저장했습니다. 모아 보기의 '이어 보기'로 이어서 풀 수 있습니다.");
 }
 function newStudy() { S.study = { list: draw(), ans: {}, pos: 0, t: Date.now() }; save(); V = { view: "quiz", mode: "study", list: S.study.list, pos: 0 }; render(); }
-function newExam() { S.exam = { list: draw(), ans: {}, pos: 0, start: Date.now(), done: false, paused: null }; save(); V = { view: "quiz", mode: "exam", list: S.exam.list, pos: 0 }; render(); }
+function newExam() { S.exam = { list: draw(), ans: {}, pos: 0, start: Date.now(), done: false, paused: null, up: true }; save(); V = { view: "quiz", mode: "exam", list: S.exam.list, pos: 0 }; render(); }
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-act]"); if (!t) return;
   const a = t.dataset.act;
