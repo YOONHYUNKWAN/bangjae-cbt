@@ -246,7 +246,7 @@ function closeAsk() { const m = document.getElementById("modal"); m.hidden = tru
 
 // 화면 상태
 let V = { view: "home" };
-const U = { tab: "wrong", ch: "all", ck: "num" };
+const U = { tab: "wrong", ch: "all", ck: null }; // ck: 요약 칸에서 펼친 탭(처음엔 접힘)
 let timer = null;
 const app = document.getElementById("app");
 
@@ -299,8 +299,9 @@ function cramBox() {
   const tab = (k, t, n) => `<button class="tab ${U.ck === k ? "on" : ""}" data-act="ckTab" data-k="${k}">${t}<span class="c">${n}</span></button>`;
   const row = r => `<div class="nr"><span class="l">${r[0]}</span><span class="v hv" data-act="rev">${r[1]}</span></div>`;
   const GT = { 기간: "기간(일) — 같은 숫자끼리", 날짜: "날짜", 주기: "주기(년)", 규모: "규모·비율" };
-  let body;
-  if (U.ck === "num") body = C.groups.map(g => `<div class="grh">${GT[g.t] || g.t}</div><div class="nrs">${g.rows.map(row).join("")}</div>`).join("");
+  let body = "";
+  if (!U.ck) body = "";
+  else if (U.ck === "num") body = C.groups.map(g => `<div class="grh">${GT[g.t] || g.t}</div><div class="nrs">${g.rows.map(row).join("")}</div>`).join("");
   else if (U.ck === "sub") body = `<div class="sbs">${C.subs.map(s => `<div class="sb ${S.ckd[s.key] ? "done" : ""}"><div class="sbh"><b>${s.key}</b>${esc(s.name)}<i>${s.n}문항</i>
 <button class="ckb" data-act="ckDone" data-k="${s.key}" title="다 봤으면 체크">${S.ckd[s.key] ? "✓ 봤음" : "체크"}</button></div>${s.rows.map(row).join("")}</div>`).join("")}</div>
 <div class="crf"><span>다 본 과목 ${nCk}/${C.subs.length}</span>${nCk ? `<button class="lnk" data-act="ckClear">체크 지우기</button>` : ""}</div>`;
@@ -311,7 +312,7 @@ function cramBox() {
 <div class="sub">중요 숫자 15분 → 과목별 핵심 20분 → 바뀐 것 10분 → 함정 O·X 10분 → 두음 5분</div></div>
 <label class="opt-line" style="margin:0"><input type="checkbox" data-act="hide" ${S.hide ? "checked" : ""}> 답 가리기 (누르면 하나씩 보임)</label></div>
 <div class="crday">시험 <b>12.5(토) 13:00</b> · <b>12:50까지 입실</b> · 성동공업고 · 응시표·신분증·컴퓨터용 사인펜·수정테이프·손목시계</div>
-<div class="tabs">${tab("num", "중요 숫자", nNum)}${tab("sub", "과목별 핵심", C.subs.length)}${tab("chg", "바뀐 것", C.chg.length)}${tab("ox", "함정 O·X", C.ox.length)}${tab("mn", "두음", C.mn.length)}</div>${body}</div>`;
+<div class="tabs" style="${U.ck ? "" : "margin-bottom:0"}">${tab("num", "중요 숫자", nNum)}${tab("sub", "과목별 핵심", C.subs.length)}${tab("chg", "바뀐 것", C.chg.length)}${tab("ox", "함정 O·X", C.ox.length)}${tab("mn", "두음", C.mn.length)}</div>${body}</div>`;
 }
 function home() {
   const dd = Math.ceil((EXAM_DAY - new Date(new Date().toDateString())) / 864e5);
@@ -535,7 +536,7 @@ document.addEventListener("click", e => {
     case "navToggle": V.nav = !V.nav; render(true); break;
     case "retry": { const id = V.list[V.pos]; if (V.mode === "study") delete S.study.ans[id]; else delete S.review.local[id]; save(); render(true); break; }
     case "unwrong": delete S.wrong[V.list[V.pos]]; save(); render(true); break;
-    case "ckTab": U.ck = t.dataset.k; render(true); break;
+    case "ckTab": U.ck = U.ck === t.dataset.k ? null : t.dataset.k; render(true); break; // 같은 탭을 다시 누르면 접힘
     case "ckDone": { const k = t.dataset.k; if (S.ckd[k]) delete S.ckd[k]; else S.ckd[k] = 1; save(); render(true); break; }
     case "ckClear": S.ckd = {}; save(); render(true); break;
     case "rev": if (S.hide) t.classList.toggle("show"); break;
