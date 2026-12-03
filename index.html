@@ -397,7 +397,8 @@ ${m === "exam" ? `<div id="tm" class="tm"></div>` : ""}<button class="navbtn" da
   if (rev) { const ok = ch === q.ans;
     h += `<div class="res ${ok ? "ok" : "bad"}">${ok ? "정답입니다" : "틀렸습니다"} · 정답 ${MK[q.ans - 1]}</div>
 <div class="expl"><b class="h">해설</b>${q.expl || "해설이 없습니다."}</div>
-<div class="btns"><button data-act="retry">다시 풀기</button>${ok && S.wrong[id] ? `<button data-act="unwrong">오답 노트에서 빼기</button>` : ""}</div>`; }
+<div class="btns"><button data-act="retry">다시 풀기</button>${ok && outOf(id) ? `<span class="cs" style="align-self:center;margin:0">오답 노트에서 뺐습니다</span><button data-act="keepwrong">오답 노트에 남기기</button>`
+  : ok && S.wrong[id] ? `<button data-act="unwrong">오답 노트에서 빼기</button>` : ""}</div>`; }
   const last = V.pos >= L.length - 1;
   h += `<div class="pn"><button data-act="prev" ${V.pos ? "" : "disabled"}>이전</button>
 ${m === "exam" ? `<button class="sub" data-act="submit">답안 제출</button>` : ""}
@@ -428,7 +429,10 @@ function choose(k) {
   if (V.mode === "exam") { S.exam.ans[id] = k; save(); render(true); return; }
   if (chosen(id)) return;
   if (V.mode === "study") S.study.ans[id] = k; else S.review.local[id] = k;
-  seen(id); if (k !== q.ans) addWrong(id);
+  seen(id);
+  const out = fromWrong() ? (S.review.out = S.review.out || {}) : null;
+  if (k === q.ans) { if (out && S.wrong[id]) { out[id] = S.wrong[id]; delete S.wrong[id]; } }
+  else { if (out && out[id]) { S.wrong[id] = out[id]; delete out[id]; } addWrong(id); }
   save(); render(true);
 }
 function go(p) {
@@ -476,8 +480,11 @@ function result() {
 }
 
 // ── 동작 ──
-function startReview(ids, pos, title) {
-  S.review = { list: ids, pos: pos || 0, local: {}, title }; save();
+// 오답 노트에서 연 풀이인지(예전 판 저장분은 제목으로 가린다)
+function fromWrong() { const r = S.review; return V.mode === "review" && !!r && (r.src === "wrong" || (!r.src && /^오답 노트/.test(r.title || ""))); }
+function outOf(id) { return fromWrong() && S.review.out && S.review.out[id] && !S.wrong[id]; }
+function startReview(ids, pos, title, src) {
+  S.review = { list: ids, pos: pos || 0, local: {}, title, src: src || "", out: {} }; save();
   V = { view: "quiz", mode: "review", list: ids, pos: pos || 0 }; render();
 }
 function tabTitle() { return U.tab === "wrong" ? "오답 노트" : U.tab === "star" ? "별표 문제" : "전체 문제"; }
@@ -522,9 +529,9 @@ document.addEventListener("click", e => {
     case "resWrong": startReview(S.exam.list.filter(id => S.exam.ans[id] !== Q[id].ans), 0, "실전 틀린 문제"); break;
     case "rgo": startReview(S.exam.list.slice(), +t.dataset.i, "실전 답안 다시 보기"); break;
     case "tab": U.tab = t.dataset.k; render(true); break;
-    case "open": startReview(listIds(), +t.dataset.i, tabTitle()); break;
-    case "revAll": startReview(listIds(), 0, tabTitle()); break;
-    case "revMix": startReview(shuffle(listIds()), 0, tabTitle() + " (섞음)"); break;
+    case "open": startReview(listIds(), +t.dataset.i, tabTitle(), U.tab); break;
+    case "revAll": startReview(listIds(), 0, tabTitle(), U.tab); break;
+    case "revMix": startReview(shuffle(listIds()), 0, tabTitle() + " (섞음)", U.tab); break;
     case "revGo": V = { view: "quiz", mode: "review", list: S.review.list, pos: S.review.pos || 0 }; render(); break;
     case "wrongClear": ask("오답 노트를 모두 비울까요?", "비우기", () => { S.wrong = {}; save(); render(true); }); break;
     case "resetAll": ask("오답·별표·진도·점수 기록을 모두 지울까요?<br><span class='sub'>되돌릴 수 없습니다.</span>", "모두 지우기", () => { S = blank(); save(); V = { view: "home" }; render(); }); break;
@@ -536,6 +543,7 @@ document.addEventListener("click", e => {
     case "navToggle": V.nav = !V.nav; render(true); break;
     case "retry": { const id = V.list[V.pos]; if (V.mode === "study") delete S.study.ans[id]; else delete S.review.local[id]; save(); render(true); break; }
     case "unwrong": delete S.wrong[V.list[V.pos]]; save(); render(true); break;
+    case "keepwrong": { const id = V.list[V.pos], o = S.review.out; if (o && o[id]) { S.wrong[id] = o[id]; delete o[id]; } save(); render(true); break; }
     case "ckTab": U.ck = U.ck === t.dataset.k ? null : t.dataset.k; render(true); break; // 같은 탭을 다시 누르면 접힘
     case "ckDone": { const k = t.dataset.k; if (S.ckd[k]) delete S.ckd[k]; else S.ckd[k] = 1; save(); render(true); break; }
     case "ckClear": S.ckd = {}; save(); render(true); break;
